@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0c1017"><title>Ink Updates</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#0c1017;--card:#151b26;--line:#232c3b;--text:#ecebe5;--muted:#9aa4b2;--accent:#b6eddd;--ink:#0c1017;--warn:#f0c674}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{min-height:100dvh;padding:calc(env(safe-area-inset-top) + 8px) 0 calc(72px + env(safe-area-inset-bottom))}
+.top{display:flex;justify-content:space-between;align-items:center;padding:8px 16px 4px;gap:12px}h1{font-size:1.5rem;margin:0}.muted{color:var(--muted);margin:2px 0 0;font-size:.85rem}
+button,input{font:inherit;color:inherit}.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:1.3rem}
+main{padding:8px 12px}.tools{position:sticky;top:0;background:var(--bg);padding:8px 4px;z-index:2}
+input[type=search],input[type=text],input[type=password]{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}.chip{white-space:nowrap;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px}.chip.on{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.day{margin:16px 6px 6px;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;margin:8px 0}
+.cover{flex:0 0 64px;height:92px;border-radius:10px;background:#0e131b;display:grid;place-items:center;overflow:hidden;color:var(--muted);font-size:1.4rem}.cover img{width:100%;height:100%;object-fit:contain}
+.body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.title{font-weight:650;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.meta{font-size:.85rem;color:var(--muted)}.new{color:var(--accent);font-weight:600}.behind{color:var(--warn)}
+.row{display:flex;gap:8px;margin-top:auto;align-items:center;flex-wrap:wrap}
+.btn{min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#1b2331;text-decoration:none;color:var(--text);display:inline-flex;align-items:center;gap:6px}.btn.primary{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:600}
+.bell{margin-left:auto;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:#1b2331;font-size:1.2rem}.bell[aria-pressed=true]{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0f1520ee;backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;border:0;background:none;padding:16px 8px;color:var(--muted);font-weight:600}.tabs button.on{color:var(--accent)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:10px 0}.panel h2{font-size:1.05rem;margin:0 0 8px}.panel p,.panel li{color:var(--muted);margin:6px 0}.panel ol{padding-left:20px}
+code{background:#0e131b;border:1px solid var(--line);padding:2px 7px;border-radius:8px;word-break:break-all;color:var(--text)}
+label{display:block;margin:12px 0 4px;color:var(--muted);font-size:.9rem}.empty{text-align:center;color:var(--muted);padding:48px 16px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));background:#222c3d;border:1px solid var(--line);padding:12px 14px;border-radius:12px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:5}#toast.show{opacity:1;transform:none}
+.link{display:flex;gap:6px;width:100%}.link input{padding:8px 10px;font-size:.85rem}
+@media (min-width:700px){body{max-width:720px;margin:0 auto}}
+</style></head>
+<body>
+<header class="top"><div><h1 id="heading">Latest updates</h1><p id="sub" class="muted">Loading…</p></div><button id="refresh" class="icon" aria-label="Refresh">↻</button></header>
+<main id="main"></main>
+<nav class="tabs" id="tabs" aria-label="Sections"><button data-tab="updates" class="on">Updates</button><button data-tab="library">Library</button><button data-tab="alerts">Alerts</button></nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id), main = $('main');
+  const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: k => { try { localStorage.removeItem(k); } catch {} } };
+  const guessRepo = () => { const m = location.hostname.match(/^([^.]+)\.github\.io$/), p = location.pathname.split('/').filter(Boolean)[0]; return m && p ? m[1] + '/' + p : ''; };
+  const cfg = { repo: store.get('repo') || guessRepo(), token: store.get('token') || '' };
+  const S = { lib: { entries: [] }, sha: '', items: {}, checkedAt: null, tab: 'updates', filter: 'all', search: '', ready: false };
+  const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) { if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v); } for (const kid of kids.flat()) if (kid != null) n.append(kid); return n; };
+  const toastBox = $('toast'); let timer;
+  const toast = m => { toastBox.textContent = m; toastBox.classList.add('show'); clearTimeout(timer); timer = setTimeout(() => toastBox.classList.remove('show'), 3500); };
+  const safe = v => { try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password ? u.href : null; } catch { return null; } };
+  const fmt = n => Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+  const ago = iso => { const t = Date.parse(iso); if (!Number.isFinite(t)) return ''; const s = Math.max(0, (Date.now() - t) / 1000); return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : s < 604800 ? Math.round(s / 86400) + ' d ago' : new Date(t).toLocaleDateString(); };
+  const dayLabel = iso => { const t = new Date(iso), n = new Date(), d = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), diff = Math.round((d(n) - d(t)) / 86400000); return diff <= 0 ? 'Today' : diff === 1 ? 'Yesterday' : diff < 7 ? 'This week' : diff < 31 ? 'This month' : 'Older'; };
+
+  // ---- GitHub storage -------------------------------------------------
+  const gh = (path, init = {}) => fetch('https://api.github.com/repos/' + cfg.repo + '/' + path, { cache: 'no-store', ...init, headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(init.headers || {}) } });
+  const b64 = text => { const bytes = new TextEncoder().encode(text); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = text => new TextDecoder().decode(Uint8Array.from(atob(text.replace(/\s/g, '')), c => c.charCodeAt(0)));
+  async function readFile(path) {
+    const r = await gh('contents/' + path); if (r.status === 404) return null;
+    if (r.status === 401 || r.status === 403) throw new Error('GitHub refused the token. Check it has Contents read/write access to this repo.');
+    if (!r.ok) throw new Error('GitHub answered ' + r.status + '.');
+    const j = await r.json(); if (j.content) return { text: unb64(j.content), sha: j.sha };
+    const raw = await gh('contents/' + path, { headers: { Accept: 'application/vnd.github.raw+json' } }); return { text: await raw.text(), sha: j.sha };
+  }
+  async function load(quiet) {
+    try {
+      const [lib, state] = await Promise.all([readFile('library.json'), readFile('data/state.json')]);
+      if (!lib) throw new Error('library.json is missing from the repo.');
+      S.lib = JSON.parse(lib.text); S.sha = lib.sha;
+      const st = state ? JSON.parse(state.text) : {}; S.items = st.items || {}; S.checkedAt = st.checkedAt || null; S.ready = true;
+      if (quiet && document.activeElement?.tagName === 'INPUT' && listBox) renderList(); else render();
+    } catch (e) { if (!quiet || !S.ready) { toast(e.message); if (!S.ready) setup(e.message); } }
+  }
+  let chain = Promise.resolve();
+  const mutate = fn => (chain = chain.then(async () => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const file = await readFile('library.json'), lib = JSON.parse(file.text); fn(lib);
+      const r = await gh('contents/library.json', { method: 'PUT', body: JSON.stringify({ message: 'Update library', content: b64(JSON.stringify(lib)), sha: file.sha }) });
+      if (r.ok) { const j = await r.json(); S.lib = lib; S.sha = j.content.sha; return; }
+      if (![409, 422].includes(r.status)) throw new Error(r.status === 401 || r.status === 403 ? 'GitHub refused the token (needs Contents: read and write).' : 'Couldn’t save (' + r.status + ').');
+    }
+    throw new Error('Couldn’t save because the library keeps changing. Try again.');
+  }));
+
+  // ---- data helpers ---------------------------------------------------
+  const rows = () => S.lib.entries.map(e => { const s = S.items[e.id] || {}, max = typeof s.max === 'number' ? s.max : null; return { e, s, latest: s.latest || null, behind: max !== null ? Math.max(0, max - (e.progress || 0)) : null, max }; });
+  function cover(row) { const box = el('div', { class: 'cover' }); if (row.s.mdId && row.s.cover) { const img = el('img', { src: 'https://uploads.mangadex.org/covers/' + row.s.mdId + '/' + encodeURIComponent(row.s.cover) + '.256.jpg', alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); img.addEventListener('error', () => img.replaceWith('📖')); box.append(img); } else box.textContent = '📖'; return box; }
+
+  async function toggleBell(row, button) {
+    const next = !row.e.notify; button.disabled = true;
+    try { await mutate(lib => { const e = lib.entries.find(x => x.id === row.e.id); if (e) e.notify = next; }); const e = S.lib.entries.find(x => x.id === row.e.id); if (e) row.e = e; toast(next ? 'You’ll get notified about ' + row.e.title : 'Notifications off for ' + row.e.title); render(); }
+    catch (e) { toast(e.message); } finally { button.disabled = false; }
+  }
+  async function caughtUp(row) { try { const to = Math.floor(row.max); await mutate(lib => { const e = lib.entries.find(x => x.id === row.e.id); if (e) e.progress = Math.max(e.progress || 0, to); }); toast('Marked read up to chapter ' + fmt(row.max)); render(); } catch (e) { toast(e.message); } }
+  async function saveLink(row, value) { const m = String(value).match(/mangadex\.org\/title\/[0-9a-f-]{36}/i); if (!m) return toast('Paste a MangaDex title link, like mangadex.org/title/…'); try { await mutate(lib => { const e = lib.entries.find(x => x.id === row.e.id); if (e) e.mdUrl = 'https://' + m[0]; }); toast('Saved. It will be matched on the next check.'); render(); } catch (e) { toast(e.message); } }
+
+  function card(row) {
+    const link = safe(row.latest?.url), meta = [];
+    if (row.latest) meta.push(el('span', { class: 'new', text: (row.latest.chapter ? 'Ch. ' + row.latest.chapter : 'New release') + ' · ' + ago(row.latest.at) }));
+    else meta.push(el('span', { text: row.s.match === 'matched' ? 'No English chapters yet' : row.s.match === 'unmatched' ? 'Not found on MangaDex' : 'Waiting to be matched…' }));
+    const bell = el('button', { class: 'bell', 'aria-pressed': String(!!row.e.notify), 'aria-label': (row.e.notify ? 'Turn off' : 'Turn on') + ' notifications for ' + row.e.title, text: row.e.notify ? '🔔' : '🔕', onclick: ev => void toggleBell(row, ev.currentTarget) });
+    const actions = el('div', { class: 'row' });
+    if (link) actions.append(el('a', { class: 'btn primary', href: link, target: '_blank', rel: 'noopener noreferrer', text: 'Read latest' }));
+    if (row.behind > 0) actions.append(el('button', { class: 'btn', text: '✓ Caught up', onclick: () => void caughtUp(row) }));
+    actions.append(bell);
+    const kids = [el('div', { class: 'title', text: row.e.title }), el('div', { class: 'meta' }, meta),
+      el('div', { class: 'meta' }, 'You’re at ch. ' + fmt(row.e.progress || 0), row.behind > 0 ? [' · ', el('span', { class: 'behind', text: fmt(row.behind) + ' behind' })] : null), actions];
+    if (row.s.match === 'unmatched') { const input = el('input', { type: 'text', placeholder: 'Paste MangaDex link', 'aria-label': 'MangaDex link' }); kids.push(el('div', { class: 'link' }, input, el('button', { class: 'btn', text: 'Save', onclick: () => void saveLink(row, input.value) }))); }
+    return el('article', { class: 'card' }, cover(row), el('div', { class: 'body' }, kids));
+  }
+  function filtered() {
+    const q = S.search.trim().toLocaleLowerCase(); let list = rows().filter(r => !q || r.e.title.toLocaleLowerCase().includes(q));
+    if (S.tab === 'updates') { list = list.filter(r => r.latest).sort((a, b) => Date.parse(b.latest.at) - Date.parse(a.latest.at)); if (S.filter === 'week') list = list.filter(r => Date.now() - Date.parse(r.latest.at) < 7 * 864e5); if (S.filter === 'behind') list = list.filter(r => r.behind > 0); if (S.filter === 'notify') list = list.filter(r => r.e.notify); }
+    else { list = list.sort((a, b) => a.e.title.localeCompare(b.e.title)); if (S.filter === 'notify') list = list.filter(r => r.e.notify); if (S.filter === 'unmatched') list = list.filter(r => r.s.match === 'unmatched'); }
+    return list;
+  }
+  let listBox;
+  function renderList() {
+    const list = filtered(), nodes = [];
+    if (!list.length) nodes.push(el('div', { class: 'empty', text: S.tab === 'updates' ? 'Nothing here yet. Titles appear after the first checks have matched them on MangaDex (a few minutes to a few hours for a big library).' : 'No titles match.' }));
+    else { let last = ''; for (const row of list.slice(0, 250)) { if (S.tab === 'updates') { const d = dayLabel(row.latest.at); if (d !== last) { nodes.push(el('div', { class: 'day', text: d })); last = d; } } nodes.push(card(row)); } if (list.length > 250) nodes.push(el('div', { class: 'empty', text: 'Showing the first 250. Use search to narrow down.' })); }
+    listBox.replaceChildren(...nodes);
+  }
+  function tools(options) {
+    const input = el('input', { type: 'search', placeholder: 'Search your titles', value: S.search, 'aria-label': 'Search titles', autocomplete: 'off' }); input.addEventListener('input', () => { S.search = input.value; renderList(); });
+    return el('div', { class: 'tools' }, input, el('div', { class: 'chips' }, options.map(([id, label]) => el('button', { class: 'chip' + (S.filter === id ? ' on' : ''), text: label, onclick: () => { S.filter = id; render(); } }))));
+  }
+  function alerts() {
+    const list = rows(), on = list.filter(r => r.e.notify), matched = list.filter(r => r.s.match === 'matched').length, unmatched = list.filter(r => r.s.match === 'unmatched').length;
+    main.replaceChildren(
+      el('section', { class: 'panel' }, el('h2', { text: 'Status' }), el('p', { text: S.checkedAt ? 'Last check: ' + ago(S.checkedAt) + '.' : 'No check has run yet.' }), el('p', { text: matched + ' matched on MangaDex · ' + unmatched + ' not found · ' + (list.length - matched - unmatched) + ' waiting' }), el('p', { text: 'Checks run on GitHub about every 10 to 30 minutes, even when your phone is off.' })),
+      el('section', { class: 'panel' }, el('h2', { text: 'Phone notifications' }), el('ol', {}, el('li', { text: 'Install the free ntfy app.' }), el('li', { text: 'In ntfy tap +, enter the secret topic you chose in the repo’s NTFY_TOPIC secret, and subscribe.' }), el('li', { text: 'Turn on the bell for each title you want alerts for.' })), el('p', { text: 'To test: in GitHub open Actions → Check chapters → Run workflow. You get an alert only when a chapter newer than the last known one appears.' })),
+      el('section', { class: 'panel' }, el('h2', { text: 'Notifying you about (' + on.length + ')' }), on.length ? on.map(r => el('p', {}, '🔔 ' + r.e.title)) : el('p', { text: 'Nothing yet. Tap a bell in Updates or Library.' })),
+      el('section', { class: 'panel' }, el('h2', { text: 'This device' }), el('p', {}, 'Repo: ', el('code', { text: cfg.repo })), el('button', { class: 'btn', text: 'Sign out / change token', onclick: () => { store.del('token'); cfg.token = ''; S.ready = false; setup(''); } })));
+  }
+  function render() {
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === S.tab);
+    $('tabs').style.display = '';
+    $('heading').textContent = { updates: 'Latest updates', library: 'Your library', alerts: 'Notifications' }[S.tab];
+    const fresh = rows().filter(r => r.latest && Date.now() - Date.parse(r.latest.at) < 864e5).length;
+    $('sub').textContent = S.tab === 'updates' ? fresh + ' updated in the last 24 hours' : S.tab === 'library' ? S.lib.entries.length + ' titles' : (S.checkedAt ? 'Checked ' + ago(S.checkedAt) : 'Waiting for the first check');
+    if (S.tab === 'alerts') return alerts();
+    const options = S.tab === 'updates' ? [['all', 'All'], ['week', 'This week'], ['behind', 'Behind'], ['notify', '🔔 Notifying']] : [['all', 'All'], ['notify', '🔔 Notifying'], ['unmatched', 'Not found']];
+    if (!options.some(o => o[0] === S.filter)) S.filter = 'all';
+    listBox = el('div'); main.replaceChildren(tools(options), listBox); renderList();
+  }
+  function setup(message) {
+    $('tabs').style.display = 'none'; $('heading').textContent = 'Connect'; $('sub').textContent = 'One-time setup on this phone';
+    const repo = el('input', { type: 'text', value: cfg.repo, placeholder: 'yourname/ink-updates', autocomplete: 'off', autocapitalize: 'none' }), token = el('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
+    main.replaceChildren(el('section', { class: 'panel' }, message ? el('p', { text: message }) : null,
+      el('p', { text: 'Your library lives in your own GitHub repository. Paste its name and a fine-grained token with Contents: read and write access to only that repository. The token stays on this phone.' }),
+      el('label', { text: 'Repository (owner/name)' }), repo, el('label', { text: 'Access token' }), token,
+      el('div', { class: 'row', style: 'margin-top:14px' }, el('button', { class: 'btn primary', text: 'Connect', onclick: () => { const r = repo.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, ''), t = token.value.trim(); if (!/^[\w.-]+\/[\w.-]+$/.test(r) || t.length < 20) return toast('Enter owner/name and your token.'); cfg.repo = r; cfg.token = t; store.set('repo', r); store.set('token', t); void load(false); } }))));
+  }
+  document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; S.filter = 'all'; S.search = ''; render(); scrollTo(0, 0); }));
+  $('refresh').addEventListener('click', () => { if (cfg.token) void load(false).then(() => S.ready && toast('Updated.')); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg.token) void load(true); });
+  setInterval(() => { if (!document.hidden && cfg.token && S.tab !== 'alerts') void load(true); }, 90000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (cfg.token && cfg.repo) void load(false); else setup('');
+})();
+</script>
+</body></html>
